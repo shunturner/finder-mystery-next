@@ -1,4 +1,4 @@
-// 参加者の画面。進み具合と写真は、このスマホのブラウザの中だけに保存する
+// 参加者の画面。進み具合と写真は、このスマホのブラウザの中に保存する。content.js の link に送り先があるときは、主催者にも送る
 (() => {
   const G = window.GAME;
   const $ = (id) => document.getElementById(id);
@@ -22,11 +22,11 @@
   const notice = (m) => { $('notice').textContent = m || ''; $('notice').hidden = !m; };
   // 番号でなく画面の名前で覚える（画面を足したり減らしたりしても、同じ画面から続けられる）
   const stepId = (s) => [s.type, s.no || s.key || s.person || s.name].join(':');
-  const saveStep = () => { if (!PREVIEW) try { localStorage.setItem('finder5w_step', stepId(STEPS[step])); } catch (e) { /* 保存できなくても続ける */ } };
+  const saveStep = () => { if (!PREVIEW) try { localStorage.setItem('finder2nd_step', stepId(STEPS[step])); } catch (e) { /* 保存できなくても続ける */ } };
   let step = 0;
   const photos = {}; // 'team'・'walk'・'city'・容疑者の id → 画像のURL
   const openDb = () => new Promise((ok, ng) => {
-    const q = indexedDB.open('finder5w', 1);
+    const q = indexedDB.open('finder2nd', 1);
     q.onupgradeneeded = () => q.result.createObjectStore('photos');
     q.onsuccess = () => ok(q.result); q.onerror = () => ng(q.error);
   });
@@ -63,8 +63,53 @@
   // ---------- 部品 ----------
   // はじめるを押した時刻と、写真展に着いた時刻。クリア時間に使う
   const memo = {};
-  const keep = (k, v) => { memo[k] = v; if (!PREVIEW) try { if (v === null) localStorage.removeItem(`finder5w_${k}`); else localStorage.setItem(`finder5w_${k}`, v); } catch (e) { /* 保存できなくても続ける */ } };
-  const recall = (k) => { if (memo[k] === undefined && !PREVIEW) try { memo[k] = localStorage.getItem(`finder5w_${k}`); } catch (e) { /* 記録なし */ } return memo[k] ?? null; };
+  const keep = (k, v) => { memo[k] = v; if (!PREVIEW) try { if (v === null) localStorage.removeItem(`finder2nd_${k}`); else localStorage.setItem(`finder2nd_${k}`, v); } catch (e) { /* 保存できなくても続ける */ } };
+  const recall = (k) => { if (memo[k] === undefined && !PREVIEW) try { memo[k] = localStorage.getItem(`finder2nd_${k}`); } catch (e) { /* 記録なし */ } return memo[k] ?? null; };
+  // ---------- 主催者へ送る ----------
+  const LINK = makeLink(PREVIEW ? '' : G.link, { recall, keep });
+  const KEYS = ['team', 'walk', 'city']; // 届くだけの写真。場所の写真は、送って○をもらう
+  const placeLabel = (key) => (G.people.find((p) => p.id === key) || {}).place || { team: 'メンバーとの写真', walk: 'とびっきり楽しそうな一枚', city: '心が動いた一枚' }[key];
+  // shunの画面に出る「今いるところ」
+  const whereNow = () => {
+    const s = STEPS[step], i = G.people.findIndex((p) => p.id === s.person);
+    const what = { puzzle: `case ${s.no}`, visit: '場所の写真', after: '話を聞いている' }[s.type] || s.name;
+    return i < 0 ? what : `${i + 1} ${G.people[i].name}・${what}`;
+  };
+  // 進み具合 → まだ送れていない写真 → ○がついたチームの写真の受け取り。失敗したら次の機会にもう一度
+  let syncing = false, again = false, told = '';
+  const sync = async () => {
+    if (!LINK.on || !LINK.token()) return;
+    if (syncing) { again = true; return; }
+    syncing = true;
+    try {
+      const now = { at: whereNow(), page: `${step}/${STEPS.length - 1}`, hint: hintUsed ? `case ${hintUsed}` : 'まだ', miss: +recall('miss') || 0 }, key = JSON.stringify(now);
+      await LINK.mine('sync', key === told ? {} : now); told = key;
+      for (const k of KEYS) {
+        const id = recall(`unsent_${k}`);
+        if (!id || !photos[k]) continue;
+        await LINK.mine('photo', { id, key: k, label: placeLabel(k), data: await LINK.base64(await (await fetch(photos[k])).blob()) });
+        if (recall(`unsent_${k}`) === id) keep(`unsent_${k}`, null);
+      }
+      for (const p of G.people) {
+        const got = LINK.places[p.id];
+        if (!got || got.status !== '○' || recall(`got_${p.id}`) === got.id) continue;
+        const blob = LINK.blob((await LINK.mine('image', { id: got.id })).data);
+        photos[p.id] = URL.createObjectURL(blob);
+        try { await savePhoto(p.id, blob); keep(`got_${p.id}`, got.id); } catch (e) { memo[`got_${p.id}`] = got.id; }
+        if (LINK.onchange) LINK.onchange();
+      }
+    } catch (e) { /* 電波が戻ったら送る */ }
+    syncing = false;
+    if (again) { again = false; sync(); }
+  };
+  LINK.onlost = () => render();
+  if (LINK.on) {
+    // 確認を待っている間は4秒ごと、それ以外は30秒ごと
+    let n = 0;
+    setInterval(() => { n += 1; if (!document.hidden && (STEPS[step].type === 'visit' || n % 8 === 0)) sync(); }, 4000);
+    addEventListener('online', sync);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  }
   // 間違えた回数（謎の答えと、人を選ぶ画面）
   const missed = () => keep('miss', (+recall('miss') || 0) + 1);
   // 今の画面の写しを上に重ねて、動かしながら次の画面を出す
@@ -91,7 +136,7 @@
     else if (n > step && STEPS[n].enter === 'warm') cross('warm', '<div class="warm-bg"></div>', '<div class="light"></div>', 3900);
     step = n;
     if (STEPS[step].type === 'show' && !recall('end')) keep('end', Date.now());
-    saveStep(); render();
+    saveStep(); render(); sync();
   };
   const next = () => go(Math.min(step + 1, STEPS.length - 1));
   // 表記のゆれをそろえる
@@ -140,21 +185,111 @@
       try { blob = await shrink(f); } catch (err) { result.textContent = 'この写真は読み込めませんでした\n別の写真を選んでください'; return; }
       photos[key] = URL.createObjectURL(blob);
       if (!PREVIEW) try { await savePhoto(key, blob); } catch (err) { notice('写真を保存できませんでした\nこの画面を閉じると写真が消えるので、開いたままにしてください'); }
+      if (LINK.on && KEYS.includes(key)) { keep(`unsent_${key}`, LINK.id()); sync(); }
       windows();
       if (step === at) { $('result').textContent = ''; show(); }
     };
     show();
   };
+  // 場所の写真。チームの誰か1人が送り、○がつくと全員が次へ進む
+  const bindSend = (key) => {
+    const box = $('send'), draftKey = `draft-${key}`;
+    let busy = false, message = '', waited = false, sign = '', leaving = false;
+    const draw = (force) => {
+      if (!box.isConnected || leaving) return;
+      const got = LINK.places[key], status = got ? got.status : '', known = LINK.ready;
+      if (known && status !== '○') waited = true;
+      const now = [known, got && got.id, status, photos[key], recall(`got_${key}`)].join();
+      if (!force && (busy || now === sign)) return;
+      sign = now;
+      const picture = (src, alt) => (src ? `<img class="figure" src="${esc(src)}" alt="${alt}">` : '');
+      if (status === '○') {
+        // 待っていた人は自動で次へ。あとから来た人と、戻って見ている人はボタンで進む
+        const mine = recall(`got_${key}`) === got.id;
+        box.innerHTML = `<section class="card">${mine ? picture(photos[key], 'チームの写真') : ''}<p class="result" role="status">証言の場所にたどり着いた</p></section><button type="button" class="main" id="go">次へ</button>`;
+        $('go').onclick = () => { leaving = true; next(); };
+        if (waited) setTimeout(() => { if (box.isConnected && !leaving) { leaving = true; next(); } }, 2500);
+        return;
+      }
+      if (status === '確認中') {
+        box.innerHTML = `<section class="card wait">${picture(got.id === recall(`sent_${key}`) ? photos[draftKey] : '', '送った写真')}<p class="result" role="status">${esc(got.name)}さんの写真を確認しています
+このまま少し待ってください</p></section>`;
+        return;
+      }
+      // ×になった写真は残さず、新しく選んでもらう
+      const has = status === '×' && got.id === recall(`sent_${key}`) ? '' : photos[draftKey], no = status === '×' && got.id !== recall(`redo_${key}`);
+      box.innerHTML = `<section class="card"><label class="file">${has ? picture(has, '選んだ写真') : '<span class="blank">ここに写真が入ります</span>'}<span class="sub">${has ? '別の写真に変える' : '写真を選ぶ'}</span><input id="file" type="file" accept="image/*"></label>
+        <p class="result" id="result" role="status">${esc(message || (no ? 'この景色ではないようだ\n証言をもう一度読んで、撮り直してみよう' : ''))}</p></section>
+        <button type="button" class="main" id="go"${has && !busy && known ? '' : ' disabled'}>${busy ? '送っています…' : has ? (known ? 'チームの一枚として送る' : 'つないでいます…') : '写真を選ぶと送れます'}</button>`;
+      $('file').disabled = busy;
+      $('file').onchange = async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        $('result').textContent = '写真を読み込んでいます…';
+        let blob;
+        try { blob = await shrink(f); } catch (err) { message = 'この写真は読み込めませんでした\n別の写真を選んでください'; draw(true); return; }
+        photos[draftKey] = URL.createObjectURL(blob); message = '';
+        if (status === '×') keep(`redo_${key}`, got.id);
+        keep(`sent_${key}`, LINK.id());
+        try { await savePhoto(draftKey, blob); } catch (err) { /* この画面を開いている間は送れる */ }
+        draw(true);
+      };
+      $('go').onclick = async () => {
+        busy = true; message = ''; draw(true);
+        try { await LINK.mine('photo', { id: recall(`sent_${key}`), key, label: placeLabel(key), data: await LINK.base64(await (await fetch(photos[draftKey])).blob()) }); }
+        catch (err) { message = err.code === 'net' ? '送れませんでした\n電波のよいところで、もう一度送ってください' : '送れませんでした\n少し待ってから、もう一度送ってください'; }
+        busy = false; draw(true);
+      };
+    };
+    LINK.onchange = () => { LINK.ready = true; draw(); };
+    draw(true); sync();
+  };
+  // 名前・パスコード・チームを決める画面。最初に1回だけ
+  const joinView = () => {
+    document.body.dataset.type = 'story'; $('windows').hidden = true;
+    const error = (e) => ({ code: 'パスコードが違うようです', name: 'その名前は、チームのほかの人が使っています\n別の名前にしてください', empty: '入力してください' }[e.code] || 'つながりませんでした\n少し待ってから、もう一度試してください');
+    const run = (form, work) => { form.onsubmit = async (e) => {
+      e.preventDefault(); const b = form.querySelector('.main'); b.disabled = true; $('result').textContent = '';
+      try { await work(); } catch (err) { if (form.isConnected) { $('result').textContent = error(err); b.disabled = false; } }
+    }; };
+    app.innerHTML = `${heading('捜査に加わる')}<section class="card"><form id="form" class="join">
+      <label for="who">コードネーム</label><input id="who" maxlength="20" autocomplete="off" required>
+      <label for="code">パスコード</label><input id="code" maxlength="40" autocomplete="off" inputmode="numeric" required>
+      <p class="result" id="result" role="status"></p><button class="main">次へ</button></form></section>`;
+    run($('form'), async () => {
+      const name = $('who').value.trim(), code = $('code').value.trim();
+      if (!name || !code) throw { code: 'empty' };
+      const { teams } = await LINK.call('teams', { code });
+      if (!$('who')) return;
+      app.innerHTML = `${heading('チームを選ぶ')}<section class="card"><form id="form" class="join">
+        <fieldset class="choices"><legend>${teams.length ? '同じチームの人が作ったチームを選んでください' : 'チームで1人だけが作り、ほかの人は少し待ってください'}</legend>
+        ${teams.map((t, i) => `<label><input type="radio" name="team" value="${i}"><span>${esc(t)}</span></label>`).join('')}
+        <label><input type="radio" name="team" value="new"${teams.length ? '' : ' checked'}><span>新しいチームを作る</span></label></fieldset>
+        <div id="new"${teams.length ? ' hidden' : ''}><label for="tname">チーム名</label><input id="tname" maxlength="20" autocomplete="off"></div>
+        <p class="result" id="result" role="status"></p><button class="main">このチームで始める</button><button type="button" class="sub" id="redo">入力し直す・チームを読み込み直す</button></form></section>`;
+      const picked = () => (new FormData($('form'))).get('team');
+      $('form').onchange = () => { $('new').hidden = picked() !== 'new'; };
+      $('redo').onclick = () => { joinView(); $('who').value = name; $('code').value = code; };
+      run($('form'), async () => {
+        const v = picked(), team = v === 'new' ? $('tname').value.trim() : teams[v];
+        if (!team) throw { code: 'empty' };
+        const r = await LINK.call('join', { code, name, team });
+        keep('token', r.token); told = '';
+        render(); sync();
+      });
+      scrollTo(0, 0);
+    });
+    scrollTo(0, 0);
+  };
   const shot = (key, alt) => (photos[key] ? `<button type="button" class="shot"><img src="${esc(photos[key])}" alt="${esc(alt)}"></button>` : '');
   // ヒントは全部で1回だけ。使った case の番号を覚えておく
   let hintUsed = 0;
-  if (!PREVIEW) try { hintUsed = +localStorage.getItem('finder5w_hint') || 0; } catch (e) { /* 使っていない扱い */ }
-  const useHint = (no) => { hintUsed = no; if (!PREVIEW) try { localStorage.setItem('finder5w_hint', no); } catch (e) { /* 保存できなくても続ける */ } };
+  if (!PREVIEW) try { hintUsed = +localStorage.getItem('finder2nd_hint') || 0; } catch (e) { /* 使っていない扱い */ }
+  const useHint = (no) => { hintUsed = no; if (!PREVIEW) try { localStorage.setItem('finder2nd_hint', no); } catch (e) { /* 保存できなくても続ける */ } };
 
   const views = {
     cover() {
       app.innerHTML = `<section class="cover"><h1><img src="images/title-cover.png" alt="${esc(G.title)}"></h1><button class="main" id="go">はじめる</button>
-        <p class="note">答えと写真は、このスマホの中にだけ残ります<br>最後まで同じブラウザで開いてください</p></section>`;
+        <p class="note">${LINK.on ? '進み具合と写真は、主催者に届きます' : '答えと写真は、このスマホの中にだけ残ります'}<br>最後まで同じブラウザで開いてください</p></section>`;
     },
     story(s) { app.innerHTML = `${heading(s.title)}${parts(s.parts)}<button class="main" id="go">${esc(s.button)}</button>`; },
     puzzle(s) {
@@ -200,8 +335,8 @@
     },
     visit(s) {
       const p = person(s.person);
-      app.innerHTML = `${s.noMeet ? '' : meet(p)}${say(p.name, p.talk)}<p class="tell">${lines('この場所に立ち、同じ景色を写真に撮ってきてほしい')}</p>${uploader('次へ')}`;
-      bindUpload(p.id);
+      app.innerHTML = `${s.noMeet ? '' : meet(p)}${say(p.name, p.talk)}<p class="tell">${lines('この場所に立ち、同じ景色を写真に撮ってきてほしい')}</p>${LINK.on ? '<div id="send"></div>' : uploader('次へ')}`;
+      if (LINK.on) bindSend(p.id); else bindUpload(p.id);
     },
     after(s) {
       const p = person(s.person);
@@ -295,6 +430,8 @@
     $('bar').hidden = cur.type === 'cover';
     $('back').hidden = step < 1;
     windows();
+    LINK.onchange = LINK.on ? () => { LINK.ready = true; } : null;
+    if (LINK.on && !LINK.token() && cur.type !== 'cover') { joinView(); return; }
     views[cur.type](cur);
     // 次の画面の画像を先に読んでおく
     if ((STEPS[step + 1] || {}).type === 'show') new Image().src = 'images/bg-gallery.jpg';
@@ -322,9 +459,9 @@
       const sample = ['station', 'street', 'building'];
       STEPS.slice(0, step).forEach((x, i) => { const key = x.type === 'photo' ? x.key : x.type === 'visit' && x.person; if (key) photos[key] = `images/bg-${sample[i % 3]}.jpg`; });
     } else {
-      try { step = Math.max(STEPS.findIndex((s) => stepId(s) === localStorage.getItem('finder5w_step')), 0); } catch (e) { /* 最初から */ }
+      try { step = Math.max(STEPS.findIndex((s) => stepId(s) === localStorage.getItem('finder2nd_step')), 0); } catch (e) { /* 最初から */ }
       try { await loadPhotos(); } catch (e) { notice('このブラウザでは写真を残せません\nプライベートモードを切って、開き直してください'); }
     }
-    render();
+    render(); sync();
   })();
 })();

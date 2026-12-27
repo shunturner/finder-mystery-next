@@ -1,0 +1,21 @@
+:root { --night: #0d2329; --lamp: #ffc36b; --paper: #fff9ef; --ink: #1c2326; --soft: #5d6163; --brick: #9c3d25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #efe9dd; color: var(--ink); font: 16px/1.6 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
+main { max-width: 620px; margin: 0 auto; padding: 16px 16px 60px; display: grid; gap: 16px; }
+h1 { margin: 0; font-size: 20px; } h2 { margin: 12px 0 0; font-size: 18px; } p { margin: 0; }
+button, input { font: inherit; }
+.card { background: var(--paper); padding: 16px; border-radius: 6px; display: grid; gap: 12px; overflow-wrap: anywhere; }
+.card img { display: block; width: 100%; max-height: 70vh; object-fit: contain; background: #ddd4c2; cursor: zoom-in; }
+.blank { padding: 60px 0; text-align: center; background: #ddd4c2; }
+.who { font-weight: 700; } .small { font-size: 14px; color: var(--soft); } .talk { white-space: pre-line; padding-left: 12px; border-left: 3px solid var(--lamp); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+button { min-height: 48px; padding: 8px 14px; border: 2px solid var(--night); border-radius: 4px; background: #fff; color: var(--night); font-weight: 700; }
+button:disabled { opacity: .5; }
+.two button { min-height: 68px; font-size: 26px; } .ok { background: var(--night); color: #fff; }
+input { width: 100%; min-height: 50px; padding: 8px 12px; border: 2px solid var(--night); border-radius: 4px; }
+.member { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 10px 0; border-top: 1px solid #d9c8a8; } .member:first-child { border: 0; }
+.late { color: var(--brick); font-weight: 700; }
+.photos { display: grid; gap: 8px; } .photos button { width: 100%; text-align: left; font-weight: 400; } .photos .fix { margin-top: 6px; font-weight: 700; text-align: center; } .photos .pic img { margin-top: 6px; }
+#error:not(:empty) { padding: 10px 14px; background: var(--brick); color: #fff; }
+dialog { border: 0; padding: 0; max-width: 100vw; max-height: 100vh; background: #000; } dialog img { display: block; max-width: 100vw; max-height: 100vh; }
+dialog::backdrop { background: #000d; }

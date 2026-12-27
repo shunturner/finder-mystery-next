@@ -229,3 +229,12 @@ form label[for] { display: block; font-size: 14px; }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px; }
 .thumbs iframe { width: 100%; height: 680px; border: 0; }
 .wide .sub { width: auto; justify-self: start; }
+
+/* 参加の画面と、場所の写真を送る画面 */
+.join { display: grid; gap: 10px; }
+.join > label, #new label { display: block; font-weight: 700; }
+.join input:not([type=radio]) { width: 100%; min-height: 52px; padding: 8px 12px; border: 2px solid var(--night); border-radius: 4px; background: #fff; color: var(--ink); }
+.join .result { margin: 0; }
+#send { display: grid; gap: 18px; }
+#send [hidden], .join [hidden] { display: none; }
+.wait .figure { margin-bottom: 14px; }
