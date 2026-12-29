@@ -1,4 +1,4 @@
-// 手元で試すためのサーバー。server/Code.gs をそのまま動かし、スプシとドライブの代わりだけをここで用意する（記録は止めると消える）
+// 手元で試すためのサーバー。REAL=1 を付けると、本物のGoogleにつなぐ。server/Code.gs をそのまま動かし、スプシとドライブの代わりだけをここで用意する（記録は止めると消える）
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'; import crypto from 'node:crypto';
 const root = path.resolve(import.meta.dirname, '..'), port = +process.argv[2] || 8793;
 const cell = (v) => (typeof v === 'string' ? (v.startsWith("'") ? v.slice(1) : v.startsWith('=') ? '#式が動いた' : v !== '' && !isNaN(v) ? +v : v) : v);
@@ -24,5 +24,5 @@ http.createServer((q, r) => {
   const f = path.join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname));
   if (!f.startsWith(root + path.sep) || f.includes('/.git') || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); r.end(); return; }
   r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' });
-  r.end(url.pathname === '/content.js' ? fs.readFileSync(f, 'utf8').replace("link: ''", "link: '/api'") : fs.readFileSync(f));
+  r.end(url.pathname === '/content.js' ? fs.readFileSync(f, 'utf8').replace(/link: '[^']*'/, process.env.REAL ? '$&' : "link: '/api'") : fs.readFileSync(f));
 }).listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/`));

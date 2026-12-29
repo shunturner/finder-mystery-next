@@ -6,7 +6,7 @@ window.GAME = {
   title: '謎解きミート 〜答えはファインダーの中に〜', // 表紙の文字は images/title-cover.png
 
   // 進み具合と写真の送り先（server/Code.gs を動かしたURL）。空のときは送らず、写真も○×なしで進む
-  link: '',
+  link: 'https://script.google.com/macros/s/AKfycbxMe-zq-LyAAQ0AGdXMPztoYuWA61YD4B6XQQXZxf6VabRIizemRukJLJaFK2mhUEP_/exec',
 
   // 謎（Canva「謎解きの問題（編集用）」から書き出した画像）。番号は画面に出る case の番号
   //   4〜7 は Canva と番号が違う（4＝Canvaの6、5＝Canvaの4、6＝Canvaの7、7＝Canvaの5）。元の画像は shitami/nazo-original/

@@ -1,10 +1,10 @@
 // server/Code.gs のしくみを確かめる（先に node test/server.mjs 8799 を動かしておく）
 import fs from 'node:fs'; import assert from 'node:assert/strict';
 const u = `http://127.0.0.1:${process.argv[2] || 8799}`, img = fs.readFileSync(new URL('../images/bg-street.jpg', import.meta.url)).toString('base64');
-const c = async (action, b = {}) => (await fetch(u + '/api', { method: 'POST', body: JSON.stringify({ action, ...b }) })).json();
-const code = '123456', h = { code: 'test-host' };
+const c = async (action, b = {}) => (await fetch(process.env.API || u + '/api', { method: 'POST', body: JSON.stringify({ action, ...b }) })).json();
+const code = process.env.JOIN || '123456', h = { code: process.env.HOST || 'test-host' };
 assert.equal((await c('teams', { code: 'x' })).error, 'code'); assert.equal((await c('constructor')).error, 'unknown');
-assert.deepEqual((await c('teams', { code: '１２３４５６' })).teams, []);
+assert.deepEqual((await c('teams', { code: code.replace(/[0-9]/g, (d) => String.fromCharCode(d.charCodeAt(0) + 0xFEE0)) })).teams, []);
 const a = await c('join', { code, name: '=1+1', team: '1/2' }), b = await c('join', { code, name: '007', team: '1/2' }), z = await c('join', { code, name: 'Z', team: '別' });
 assert.equal((await c('join', { code, name: '007', team: '1/2' })).error, 'name'); assert.equal((await c('join', { code, name: ' ', team: 'x' })).error, 'empty');
 assert.deepEqual((await c('teams', { code })).teams, ['1/2', '別']);
