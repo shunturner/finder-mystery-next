@@ -238,3 +238,25 @@ form label[for] { display: block; font-size: 14px; }
 #send { display: grid; gap: 18px; }
 #send [hidden], .join [hidden] { display: none; }
 .wait .figure { margin-bottom: 14px; }
+
+/* ○×の結果。画面いっぱいに出す */
+.mark { position: fixed; inset: 0; z-index: 60; overflow: auto; display: grid; padding: 24px; text-align: center; animation: appear .25s both; }
+.mark > div { width: 100%; max-width: 420px; margin: auto; display: grid; gap: 14px; justify-items: center; }
+.mark.yes { background: radial-gradient(circle at 50% 40%, #fff3d3, #ffc36b 75%); color: var(--ink); }
+.mark.no { background: radial-gradient(circle at 50% 40%, #a02c1d, #4d0f0a 85%); color: #fff; }
+.mark svg { width: min(62vw, 38vh, 300px); overflow: visible; fill: none; stroke: #c4301c; stroke-width: 22; stroke-linecap: round; }
+.mark.no svg { stroke: #fff; }
+.mark h2 { font-size: clamp(48px, 17vw, 76px); letter-spacing: .08em; text-indent: .08em; line-height: 1.3; outline: none; }
+.mark p { font-size: 17px; font-weight: 700; }
+.mark .main { margin-top: 12px; }
+.mark.out { opacity: 0; transition: opacity .6s; }
+@media (prefers-reduced-motion: no-preference) {
+  .mark svg > * { stroke-dasharray: 1 2; animation: stroke .5s .2s ease-out both; }
+  .mark.no svg > * { animation-duration: .22s; }
+  .mark.no svg > :last-child { animation-delay: .45s; }
+  .mark h2 { animation: stamp .35s .6s cubic-bezier(.2, 0, .2, 1.4) both; }
+  .mark.no > div { animation: shake .4s .68s; }
+  @keyframes stroke { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes stamp { from { opacity: 0; transform: scale(1.8); } }
+  @keyframes shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+}

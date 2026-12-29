@@ -191,6 +191,22 @@
     };
     show();
   };
+  // ○か×かを画面いっぱいに出す。○は自動で次へ、×は「撮り直す」を押すまで残る
+  let closeMark = null;
+  const showMark = (ok, message, then) => {
+    if (closeMark) closeMark();
+    const el = document.createElement('div'), parts = [app, $('bar')], timers = [];
+    el.className = `mark ${ok ? 'yes' : 'no'}`; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mark-title'); el.setAttribute('aria-describedby', 'mark-text');
+    el.innerHTML = `<div><svg viewBox="0 0 200 200" aria-hidden="true">${ok ? '<circle cx="100" cy="100" r="82" pathLength="1" transform="rotate(-90 100 100)"/>' : '<path d="M30 30 170 170" pathLength="1"/><path d="M170 30 30 170" pathLength="1"/>'}</svg>
+      <h2 id="mark-title" tabindex="-1">${ok ? '正解' : '不正解'}</h2><p id="mark-text">${text(message)}</p>${ok ? '' : '<button type="button" class="main">撮り直す</button>'}</div>`;
+    const close = () => { timers.forEach(clearTimeout); el.remove(); parts.forEach((x) => { x.inert = false; }); if (closeMark === close) closeMark = null; };
+    closeMark = close;
+    parts.forEach((x) => { x.inert = true; });
+    document.body.append(el);
+    (el.querySelector('button') || $('mark-title')).focus({ preventScroll: true });
+    if (ok) timers.push(setTimeout(() => { then(); el.classList.add('out'); }, 3200), setTimeout(close, 3900));
+    else el.querySelector('button').onclick = () => { close(); then(); };
+  };
   // 場所の写真。チームの誰か1人が送り、○がつくと全員が次へ進む
   const bindSend = (key) => {
     const box = $('send'), draftKey = `draft-${key}`;
@@ -199,6 +215,8 @@
       if (!box.isConnected || leaving) return;
       const got = LINK.places[key], status = got ? got.status : '', known = LINK.ready;
       if (known && status !== '○') waited = true;
+      // 前の写真の×を出したまま次の写真が届いたら、×は片づける
+      if (status !== '×' && closeMark) closeMark();
       const now = [known, got && got.id, status, photos[key], recall(`got_${key}`)].join();
       if (!force && (busy || now === sign)) return;
       sign = now;
@@ -208,7 +226,7 @@
         const mine = recall(`got_${key}`) === got.id;
         box.innerHTML = `<section class="card">${mine ? picture(photos[key], 'チームの写真') : ''}<p class="result" role="status">証言の場所にたどり着いた</p></section><button type="button" class="main" id="go">次へ</button>`;
         $('go').onclick = () => { leaving = true; next(); };
-        if (waited) setTimeout(() => { if (box.isConnected && !leaving) { leaving = true; next(); } }, 2500);
+        if (waited) { leaving = true; showMark(true, '証言の場所にたどり着いた', () => { if (box.isConnected) next(); }); }
         return;
       }
       if (status === '確認中') {
@@ -221,6 +239,7 @@
       box.innerHTML = `<section class="card"><label class="file">${has ? picture(has, '選んだ写真') : '<span class="blank">ここに写真が入ります</span>'}<span class="sub">${has ? '別の写真に変える' : '写真を選ぶ'}</span><input id="file" type="file" accept="image/*"></label>
         <p class="result" id="result" role="status">${esc(message || (no ? 'この景色ではないようだ\n証言をもう一度読んで、撮り直してみよう' : ''))}</p></section>
         <button type="button" class="main" id="go"${has && !busy && known ? '' : ' disabled'}>${busy ? '送っています…' : has ? (known ? 'チームの一枚として送る' : 'つないでいます…') : '写真を選ぶと送れます'}</button>`;
+      if (no && !busy && recall(`seen_${key}`) !== got.id) showMark(false, 'この景色ではないようだ\n証言をもう一度読んで、撮り直してみよう', () => { keep(`seen_${key}`, got.id); scrollTo(0, 0); });
       $('file').disabled = busy;
       $('file').onchange = async (e) => {
         const f = e.target.files[0]; if (!f) return;
@@ -425,6 +444,7 @@
   };
   const render = () => {
     const cur = STEPS[step];
+    if (closeMark && document.querySelector('.mark.no')) closeMark();
     document.body.dataset.bg = cur.bg;
     document.body.dataset.type = cur.type;
     $('bar').hidden = cur.type === 'cover';
